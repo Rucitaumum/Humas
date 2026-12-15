@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="id">
 <head>
-<base target="_top">
+<title>Monitoring Media &amp; Kehumasan</title>
 <meta charset="utf-8">
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
@@ -51,6 +51,10 @@ pre{white-space:pre-wrap;font:inherit;background:var(--paper);padding:10px;borde
 .empty{color:var(--mut);padding:12px 0}
 #msg{position:fixed;bottom:16px;right:16px;background:var(--ink);color:#fff;padding:10px 16px;border-radius:8px;display:none}
 @media(max-width:700px){body{flex-direction:column}nav{width:100%;display:flex;flex-wrap:wrap;gap:4px;padding:10px}nav h1{width:100%;margin:0 4px 6px}nav button{width:auto;margin:0}main{padding:14px}}
+#login{position:fixed;inset:0;background:var(--ink);display:flex;align-items:center;justify-content:center;z-index:9}
+#login form{background:#fff;border-radius:12px;padding:24px;width:min(340px,90vw)}
+#login h2{font-size:18px;margin-bottom:6px}#login p{color:var(--mut);margin:0 0 12px;font-size:13px}
+#login input{width:100%;margin-bottom:10px}#login .err{color:var(--neg);font-size:13px;min-height:18px;margin-bottom:6px}
 </style>
 </head>
 <body>
@@ -61,6 +65,7 @@ pre{white-space:pre-wrap;font:inherit;background:var(--paper);padding:10px;borde
   <button data-t="agenda">Agenda</button>
   <button data-t="template">Template</button>
   <button data-t="cari">Pencarian</button>
+  <button onclick="keluar()">Keluar</button>
 </nav>
 <main>
 <section id="ringkasan"></section>
@@ -69,9 +74,31 @@ pre{white-space:pre-wrap;font:inherit;background:var(--paper);padding:10px;borde
 <section id="template" hidden></section>
 <section id="cari" hidden></section>
 </main>
+<div id="login" hidden><form onsubmit="masuk(event)"><h2>Masuk dashboard</h2><p>Masukkan PIN yang diatur di Code.gs.</p>
+<input type="password" id="pin" placeholder="PIN" autocomplete="current-password"><div class="err" id="lerr"></div><button class="btn" style="width:100%">Masuk</button></form></div>
 <div id="msg"></div>
 <script>
 let D = {berita: [], agenda: [], template: [], kws: []};
+const API_URL = 'https://script.google.com/macros/s/AKfycby19B6Sd0Gnz_n_x5ooctMtLab4vYMxkTXS7QX73q9eXlNJjhT9x-cw3Vm2itEBNR_9Gw/exec';
+let PIN = sessionStorage.getItem('pin') || '';
+async function api(fn, args) {
+  const res = await fetch(API_URL, {method: 'POST', headers: {'Content-Type': 'text/plain;charset=utf-8'}, body: JSON.stringify({fn, args: args || [], pin: PIN})});
+  const j = await res.json();
+  if (!j.ok) { if (/PIN/.test(j.error)) showLogin(j.error); throw new Error(j.error); }
+  return j.data;
+}
+function mkRun(ok, fail) {
+  return new Proxy({}, {get: (_, name) => {
+    if (name === 'withSuccessHandler') return f => mkRun(f, fail);
+    if (name === 'withFailureHandler') return f => mkRun(ok, f);
+    return (...args) => api(name, args).then(r => ok && ok(r)).catch(e => fail ? fail(e) : toast('Gagal: ' + e.message));
+  }});
+}
+const google = {script: {run: mkRun()}};
+function showLogin(m) { $('login').hidden = false; $('lerr').textContent = m || ''; $('pin').focus(); }
+function masuk(ev) { ev.preventDefault(); PIN = $('pin').value; sessionStorage.setItem('pin', PIN); $('login').hidden = true; load(); }
+function keluar() { sessionStorage.removeItem('pin'); PIN = ''; D = {berita: [], agenda: [], template: [], kws: []}; showLogin(''); }
+
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const STOP = new Set('yang di dan ke dari untuk dengan pada ini itu atau akan oleh dalam juga ada tak tidak jadi saat usai soal serta para kepada bagi hingga lebih sudah telah rutan lapas kelas pacitan pemasyarakatan'.split(' '));
@@ -81,7 +108,7 @@ function toast(t){const m=$('msg');m.textContent=t;m.style.display='block';setTi
 function load(){google.script.run.withSuccessHandler(d=>{D=d;render()}).withFailureHandler(e=>toast('Gagal memuat: '+e.message)).getData()}
 function render(){rRingkasan();rBerita();rAgenda();rTemplate();if(!$('cari').innerHTML)rCari();else cari()}
 function show(t){tab=t;document.querySelectorAll('section').forEach(s=>s.hidden=s.id!==t);document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===t))}
-document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>show(b.dataset.t));
+document.querySelectorAll('nav button[data-t]').forEach(b=>b.onclick=()=>show(b.dataset.t));
 
 function count(arr,fn){const o={};arr.forEach(x=>{const k=fn(x);if(k)o[k]=(o[k]||0)+1});return Object.entries(o).sort((a,b)=>b[1]-a[1])}
 function bars(e,color){const m=Math.max(1,...e.map(x=>x[1]));return e.length?e.map(x=>`<div class="bar"><span class="l" title="${esc(x[0])}">${esc(x[0])}</span><span class="t"><i style="width:${x[1]/m*100}%;background:${color||''}"></i></span><em>${x[1]}</em></div>`).join(''):'<div class="empty">Belum ada data.</div>'}
@@ -169,7 +196,7 @@ function cari(){
   if((!j||j==='t')&&!s){const r=D.template.filter(t=>has(t.judul,t.jenis,t.isi));o+=`<div class="card"><h3>Template (${r.length})</h3>${r.map(t=>`<div class="item">${esc(t.judul)}<div class="meta">${esc(t.jenis)}</div></div>`).join('')||'<div class="empty">Tidak ada hasil.</div>'}</div>`}
   $('hasil').innerHTML=o;
 }
-load();
+PIN ? load() : showLogin('');
 </script>
 </body>
 </html>
