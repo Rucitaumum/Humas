@@ -3,10 +3,12 @@
 <head>
 <title>Monitoring Media &amp; Kehumasan</title>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
 :root{--ink:#16283C;--paper:#F4F6F7;--card:#fff;--line:#D9DFE3;--pri:#1F4E79;--mut:#5E6B78;--pos:#2F7D5B;--neg:#B8372F;--net:#7A8794}
 *{box-sizing:border-box}
+[hidden]{display:none!important}
 body{margin:0;font:15px/1.5 'Plus Jakarta Sans',system-ui,sans-serif;background:var(--paper);color:var(--ink);display:flex;min-height:100vh}
 nav{width:210px;background:var(--ink);color:#cfd8e1;padding:20px 12px;flex-shrink:0}
 nav h1{font-size:16px;margin:0 8px 20px;color:#fff;line-height:1.3}
@@ -38,6 +40,7 @@ input,select,textarea,button.btn{font:inherit;padding:8px 10px;border:1px solid 
 input:focus,select:focus,textarea:focus,button:focus-visible{outline:2px solid var(--pri);outline-offset:1px}
 button.btn{background:var(--pri);color:#fff;border-color:var(--pri);cursor:pointer}
 button.btn.sec{background:#fff;color:var(--pri)}
+button.btn:disabled{opacity:.6;cursor:wait}
 .row{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
 .row>*{flex:1;min-width:140px}
 table{width:100%;border-collapse:collapse;font-size:14px}
@@ -49,7 +52,7 @@ pre{white-space:pre-wrap;font:inherit;background:var(--paper);padding:10px;borde
 .chip b{cursor:pointer;color:var(--neg)}
 .rek li{margin-bottom:8px}
 .empty{color:var(--mut);padding:12px 0}
-#msg{position:fixed;bottom:16px;right:16px;background:var(--ink);color:#fff;padding:10px 16px;border-radius:8px;display:none}
+#msg{position:fixed;bottom:16px;right:16px;background:var(--ink);color:#fff;padding:10px 16px;border-radius:8px;display:none;z-index:20}
 @media(max-width:700px){body{flex-direction:column}nav{width:100%;display:flex;flex-wrap:wrap;gap:4px;padding:10px}nav h1{width:100%;margin:0 4px 6px}nav button{width:auto;margin:0}main{padding:14px}}
 #login{position:fixed;inset:0;background:var(--ink);display:flex;align-items:center;justify-content:center;z-index:9}
 #login form{background:#fff;border-radius:12px;padding:24px;width:min(340px,90vw)}
@@ -59,7 +62,7 @@ pre{white-space:pre-wrap;font:inherit;background:var(--paper);padding:10px;borde
 </head>
 <body>
 <nav>
-  <h1>Monitoring Media &amp; Kehumasan</h1>
+  <h1 id="judul">Monitoring Media &amp; Kehumasan</h1>
   <button data-t="ringkasan" class="on">Ringkasan</button>
   <button data-t="berita">Berita</button>
   <button data-t="agenda">Agenda</button>
@@ -74,16 +77,22 @@ pre{white-space:pre-wrap;font:inherit;background:var(--paper);padding:10px;borde
 <section id="template" hidden></section>
 <section id="cari" hidden></section>
 </main>
-<div id="login" hidden><form onsubmit="masuk(event)"><h2>Masuk dashboard</h2><p>Masukkan PIN yang diatur di Code.gs.</p>
-<input type="password" id="pin" placeholder="PIN" autocomplete="current-password"><div class="err" id="lerr"></div><button class="btn" style="width:100%">Masuk</button></form></div>
+<div id="login" hidden><form onsubmit="event.preventDefault();masuk(event)"><h2>Masuk dashboard</h2><p>Masukkan PIN yang diatur di sheet PENGATURAN (sel D2).</p>
+<input type="password" id="pin" placeholder="PIN" autocomplete="current-password"><div class="err" id="lerr"></div><button class="btn" id="lbtn" style="width:100%">Masuk</button><p style="margin:10px 0 0;font-size:11px">Halaman v3</p></form></div>
 <div id="msg"></div>
 <script>
-let D = {berita: [], agenda: [], template: [], kws: []};
-const API_URL = 'https://script.google.com/macros/s/AKfycbxFhHCq4QOLJKc3ORuHRFL2ZBg6r00a7MyuzWERQ81Ylr5v-YEh_gQHoSDGybI1G2Jr/exec';
+let D = {judul: '', berita: [], agenda: [], template: [], kws: []};
+const API_URL = 'https://script.google.com/macros/s/AKfycby5joG0CEbJc1VkBaaITgYR67gYt1dp80GsXUA0W08V4RChI85tnmuzxXeomOxQpch6/exec';
 let PIN = sessionStorage.getItem('pin') || '';
 async function api(fn, args) {
-  const res = await fetch(API_URL, {method: 'POST', headers: {'Content-Type': 'text/plain;charset=utf-8'}, body: JSON.stringify({fn, args: args || [], pin: PIN})});
-  const j = await res.json();
+  const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 40000);
+  let res;
+  try { res = await fetch(API_URL, {method: 'POST', signal: ctl.signal, headers: {'Content-Type': 'text/plain;charset=utf-8'}, body: JSON.stringify({fn, args: args || [], pin: PIN})}); }
+  catch (e) { throw new Error('Tidak bisa terhubung ke server Apps Script (' + (e.name === 'AbortError' ? 'waktu habis' : e.message) + '). Cek: deploy Web app harus "Who has access: Anyone", sudah New version, dan API_URL di index.html sama dengan URL deploy terbaru.'); }
+  finally { clearTimeout(tm); }
+  let j;
+  try { j = await res.json(); }
+  catch (e) { throw new Error('Server membalas bukan data yang benar (HTTP ' + res.status + '). Biasanya script belum diberi izin (jalankan setup() lalu Allow) atau belum di-deploy ulang.'); }
   if (!j.ok) { if (/PIN/.test(j.error)) showLogin(j.error); throw new Error(j.error); }
   return j.data;
 }
@@ -96,17 +105,31 @@ function mkRun(ok, fail) {
 }
 const google = {script: {run: mkRun()}};
 function showLogin(m) { $('login').hidden = false; $('lerr').textContent = m || ''; $('pin').focus(); }
-function masuk(ev) { ev.preventDefault(); PIN = $('pin').value; sessionStorage.setItem('pin', PIN); $('login').hidden = true; load(); }
-function keluar() { sessionStorage.removeItem('pin'); PIN = ''; D = {berita: [], agenda: [], template: [], kws: []}; showLogin(''); }
+async function masuk(ev) {
+  if (ev) ev.preventDefault();
+  const btn = $('lbtn'), er = $('lerr');
+  PIN = $('pin').value.trim();
+  if (!PIN) { er.style.color = ''; er.textContent = 'Isi PIN dulu.'; return; }
+  btn.disabled = true; er.style.color = 'var(--mut)'; er.textContent = 'Memeriksa PIN...';
+  try {
+    const d = await api('getData');
+    sessionStorage.setItem('pin', PIN);
+    D = d; $('login').hidden = true; render();
+  } catch (e) { er.style.color = ''; er.textContent = e.message; }
+  finally { btn.disabled = false; }
+}
+function keluar() { sessionStorage.removeItem('pin'); PIN = ''; $('pin').value = ''; D = {judul: '', berita: [], agenda: [], template: [], kws: []}; render(); showLogin(''); }
 
 const $ = id => document.getElementById(id);
-const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const STOP = new Set('yang di dan ke dari untuk dengan pada ini itu atau akan oleh dalam juga ada tak tidak jadi saat usai soal serta para kepada bagi hingga lebih sudah telah rutan lapas kelas pacitan pemasyarakatan'.split(' '));
 let tab = 'ringkasan';
 
 function toast(t){const m=$('msg');m.textContent=t;m.style.display='block';setTimeout(()=>m.style.display='none',2500)}
 function load(){google.script.run.withSuccessHandler(d=>{D=d;render()}).withFailureHandler(e=>toast('Gagal memuat: '+e.message)).getData()}
-function render(){rRingkasan();rBerita();rAgenda();rTemplate();if(!$('cari').innerHTML)rCari();else cari()}
+function render(){
+  if(D.judul){document.title=D.judul;$('judul').textContent=D.judul}
+  rRingkasan();rBerita();rAgenda();rTemplate();if(!$('cari').innerHTML)rCari();else cari()}
 function show(t){tab=t;document.querySelectorAll('section').forEach(s=>s.hidden=s.id!==t);document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===t))}
 document.querySelectorAll('nav button[data-t]').forEach(b=>b.onclick=()=>show(b.dataset.t));
 
@@ -116,7 +139,7 @@ function ago(d){const x=new Date();x.setDate(x.getDate()-d);const p=n=>String(n)
 
 function rRingkasan(){
   const b=D.berita.filter(x=>x.tgl>=ago(7)),n=s=>b.filter(x=>x.sen===s).length;
-  const words=count(b.flatMap(x=>x.judul.toLowerCase().replace(/[^a-z0-9 ]/g,' ').split(/\s+/)),w=>w.length>3&&!STOP.has(w)?w:null).slice(0,8);
+  const words=count(b.flatMap(x=>String(x.judul).toLowerCase().replace(/[^a-z0-9 ]/g,' ').split(/\s+/)),w=>w.length>3&&!STOP.has(w)?w:null).slice(0,8);
   const tema={};b.forEach(x=>{const o=tema[x.tema]=tema[x.tema]||{p:0,n:0,t:0};o.t++;if(x.sen==='Positif')o.p++;if(x.sen==='Negatif')o.n++});
   const rek=[];
   Object.entries(tema).filter(([k])=>k!=='Umum').sort((a,b)=>b[1].n-a[1].n).forEach(([k,o])=>{
@@ -146,13 +169,13 @@ function rBerita(){
   $('berita').innerHTML=`<h2>Berita</h2>
   <div class="card"><div class="row"><select id="fSen" onchange="rBerita()"><option value="">Semua sentimen</option>${['Positif','Netral','Negatif'].map(s=>`<option ${s===f?'selected':''}>${s}</option>`).join('')}</select>
   <button class="btn" onclick="crawl(this)">Ambil berita sekarang</button></div>
-  <div style="margin-bottom:10px">${D.kws.map(k=>`<span class="chip">${esc(k)} <b title="Hapus" onclick="hapusKw('${esc(k).replace(/'/g,'')}')">×</b></span>`).join('')}</div>
+  <div style="margin-bottom:10px">${D.kws.map((k,i)=>`<span class="chip">${esc(k)} <b title="Hapus" onclick="hapusKw(${i})">×</b></span>`).join('')}</div>
   <div class="row"><input id="kw" placeholder="Tambah kata kunci, mis. kanwil pemasyarakatan jatim"><button class="btn sec" onclick="addKw()">Tambah kata kunci</button></div>
   ${list.slice(0,100).map(itemB).join('')||'<div class="empty">Belum ada berita. Klik "Ambil berita sekarang".</div>'}</div>`;
 }
-function crawl(b){b.disabled=true;b.textContent='Mengambil...';google.script.run.withSuccessHandler(n=>{toast(n+' berita baru');load()}).withFailureHandler(e=>{toast('Gagal: '+e.message);b.disabled=false}).jalankanCrawl()}
+function crawl(b){b.disabled=true;b.textContent='Mengambil...';google.script.run.withSuccessHandler(n=>{toast(n+' berita baru');load()}).withFailureHandler(e=>{toast('Gagal: '+e.message);b.disabled=false;b.textContent='Ambil berita sekarang'}).jalankanCrawl()}
 function addKw(){const v=$('kw').value.trim();if(!v)return;google.script.run.withSuccessHandler(()=>{toast('Kata kunci ditambahkan');load()}).tambahKataKunci(v)}
-function hapusKw(k){if(confirm('Hapus kata kunci "'+k+'"?'))google.script.run.withSuccessHandler(load).hapusKataKunci(k)}
+function hapusKw(i){const k=D.kws[i];if(k!=null&&confirm('Hapus kata kunci "'+k+'"?'))google.script.run.withSuccessHandler(load).hapusKataKunci(k)}
 
 const STS=['Direncanakan','Berjalan','Selesai','Dipublikasikan'];
 function rAgenda(){
@@ -164,7 +187,7 @@ function rAgenda(){
   <div class="card scroll"><table><tr><th>Tanggal</th><th>Kegiatan</th><th>PJ</th><th>Status</th><th>Dokumentasi</th><th></th></tr>
   ${D.agenda.map(a=>`<tr><td>${esc(a.tgl)}</td><td>${esc(a.kegiatan)}<div class="meta">${esc(a.catatan)}</div></td><td>${esc(a.pj)}</td>
   <td><select onchange="ubahSt('${esc(a.id)}',this.value)">${STS.map(s=>`<option ${s===a.status?'selected':''}>${s}</option>`).join('')}</select></td>
-  <td>${a.link?`<a href="${esc(a.link)}" target="_blank" rel="noopener">Buka</a>`:'-'}</td>
+  <td>${/^https?:\/\//i.test(a.link||'')?`<a href="${esc(a.link)}" target="_blank" rel="noopener">Buka</a>`:'-'}</td>
   <td><button class="btn sec" onclick="hapusA('${esc(a.id)}')">Hapus</button></td></tr>`).join('')||'<tr><td colspan="6" class="empty">Belum ada agenda. Isi form di atas.</td></tr>'}</table></div>`;
 }
 function addAgenda(b){
@@ -196,7 +219,9 @@ function cari(){
   if((!j||j==='t')&&!s){const r=D.template.filter(t=>has(t.judul,t.jenis,t.isi));o+=`<div class="card"><h3>Template (${r.length})</h3>${r.map(t=>`<div class="item">${esc(t.judul)}<div class="meta">${esc(t.jenis)}</div></div>`).join('')||'<div class="empty">Tidak ada hasil.</div>'}</div>`}
   $('hasil').innerHTML=o;
 }
-PIN ? load() : showLogin('');
+window.addEventListener('error', e => { const x = $('lerr'); if (x) { x.style.color = ''; x.textContent = 'Error halaman: ' + e.message; } });
+document.querySelector('#login p:last-child').innerHTML = 'Halaman v3 · server ...' + esc(API_URL.slice(-12));
+PIN ? api('getData').then(d => { D = d; render(); }).catch(e => showLogin(e.message)) : showLogin('');
 </script>
 </body>
 </html>
