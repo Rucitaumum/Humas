@@ -79,7 +79,7 @@ pre{white-space:pre-wrap;font:inherit;background:var(--paper);padding:10px;borde
 <div id="msg"></div>
 <script>
 let D = {berita: [], agenda: [], template: [], kws: []};
-const API_URL = 'https://script.google.com/macros/s/AKfycbxaHAHcZk-l_D9uSWORqPJfRz9HgpXKUTFTy5cOY0sgqK9IiPLCAU8wZmMAho7ZJtVkLw/exec';
+const API_URL = 'https://script.google.com/macros/s/AKfycbxFhHCq4QOLJKc3ORuHRFL2ZBg6r00a7MyuzWERQ81Ylr5v-YEh_gQHoSDGybI1G2Jr/exec';
 let PIN = sessionStorage.getItem('pin') || '';
 async function api(fn, args) {
   const res = await fetch(API_URL, {method: 'POST', headers: {'Content-Type': 'text/plain;charset=utf-8'}, body: JSON.stringify({fn, args: args || [], pin: PIN})});
